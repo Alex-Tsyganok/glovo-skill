@@ -83,6 +83,18 @@ function safeErrorBody(text) {
   }
 }
 
+// Glovo product ids are ~4.6e18, beyond Number.MAX_SAFE_INTEGER, so plain JSON.parse rounds them and
+// distinct products collapse onto one id. Integers that are not safe are kept as their exact digit
+// strings. String literals are matched first so digits inside them are left alone.
+const UNSAFE_INT_SCAN = /"(?:[^"\\]|\\.)*"|(?<![\w.+-])-?\d{16,}(?![\d.eE])/g;
+
+export function parseJsonExact(text) {
+  const quoted = text.replace(UNSAFE_INT_SCAN, (token) =>
+    token[0] === '"' || Number.isSafeInteger(Number(token)) ? token : `"${token}"`,
+  );
+  return JSON.parse(quoted);
+}
+
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -305,7 +317,8 @@ export class GlovoClient {
       error.status = res.status;
       throw error;
     }
-    return res.json();
+    const text = await res.text();
+    return text ? parseJsonExact(text) : null;
   }
 
   getMe() {

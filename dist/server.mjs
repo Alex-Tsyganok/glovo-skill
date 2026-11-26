@@ -190049,6 +190049,14 @@ function safeErrorBody(text3) {
     return redactIdentifiers(text3).slice(0, 180);
   }
 }
+var UNSAFE_INT_SCAN = /"(?:[^"\\]|\\.)*"|(?<![\w.+-])-?\d{16,}(?![\d.eE])/g;
+function parseJsonExact(text3) {
+  const quoted = text3.replace(
+    UNSAFE_INT_SCAN,
+    (token) => token[0] === '"' || Number.isSafeInteger(Number(token)) ? token : `"${token}"`
+  );
+  return JSON.parse(quoted);
+}
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -190240,13 +190248,14 @@ var GlovoClient = class {
     }
     if (res.status === 204 || allowNotFound && res.status === 404) return null;
     if (!res.ok) {
-      const text3 = (await res.text()).slice(0, 300);
-      const message = `${method} ${safePath(path2.split("?")[0])} -> ${res.status}: ${safeErrorBody(text3)}`;
+      const text4 = (await res.text()).slice(0, 300);
+      const message = `${method} ${safePath(path2.split("?")[0])} -> ${res.status}: ${safeErrorBody(text4)}`;
       const error51 = res.status === 429 ? new RateLimitError(message) : new Error(message);
       error51.status = res.status;
       throw error51;
     }
-    return res.json();
+    const text3 = await res.text();
+    return text3 ? parseJsonExact(text3) : null;
   }
   getMe() {
     return this.call("/v3/me", { auth: true });
